@@ -182,13 +182,6 @@ jobs:
           baseVersion: ${{ env.BASE_VERSION }}
           gitHubToken: ${{ secrets.GITHUB_TOKEN }}
 
-      - uses: mapped/ssh-agent@git-repo-mapping
-        with:
-          ssh-private-key: |
-            ${{ secrets.SSH_PB_GO_WRITE }}
-          repo-mappings: |
-            github.com/mapped/pb-go
-
       #
       # Transpiling protobufs
       #
@@ -208,12 +201,22 @@ jobs:
       #
       # Go
       #
+      - name: Get a Mapped CI Publisher token for pb-go
+        id: publisher
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: Iv1.fa9f54a2a38edb8c
+          private-key: ${{ secrets.CI_PUBLISHER_APP_PRIVATE_KEY }}
+          owner: mapped
+          repositories: pb-go
+          permission-contents: write
+
       - name: Go - Publishing pb-go (for main branch)
         run: |
           set -x
 
           # Clone pb-go
-          git clone git@github.com:mapped/pb-go.git
+          git clone "https://x-access-token:${PUBLISHER_TOKEN}@github.com/mapped/pb-go.git"
 
           # Move the generated files from stage to pb-go
           STAGE_DIR="staged/go.mapped.dev/pb"
@@ -246,6 +249,7 @@ jobs:
         working-directory: packages/go
         env:
           VERTUPLE: ${{ steps.vtl.outputs.ver_semVerNoMeta }}
+          PUBLISHER_TOKEN: ${{ steps.publisher.outputs.token }}
 
   build-java:
     runs-on: ubuntu-latest
