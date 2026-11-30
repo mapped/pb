@@ -205,7 +205,7 @@ jobs:
         id: publisher
         uses: actions/create-github-app-token@v3
         with:
-          client-id: Iv1.fa9f54a2a38edb8c
+          client-id: ${{ vars.CI_PUBLISHER_APP_CLIENT_ID }}
           private-key: ${{ secrets.CI_PUBLISHER_APP_PRIVATE_KEY }}
           owner: mapped
           repositories: pb-go
