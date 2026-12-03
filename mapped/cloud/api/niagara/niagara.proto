@@ -274,7 +274,10 @@ message UpdateObservabilitySettingsResponse {
 
 // Set or release one priority level on each of several writable points. Each write is handled on its
 // own: one failing does not stop the others, and the response has one item per write, in order.
+// Internal: customers command points through the control gateway, which routes each command to the
+// connector that owns the point. Not exposed in GraphQL, so there is no second way to write.
 message WritePointsRequest {
+    option (graphql_ignore_message) = true;
     string connector_id = 1;
     repeated PointWrite writes = 2;
 }
@@ -295,6 +298,7 @@ message PointWrite {
 }
 
 message WritePointsResponse {
+    option (graphql_ignore_message) = true;
     // One item per PointWrite, in request order.
     repeated PointWriteResponseItem items = 1;
 }
@@ -324,12 +328,16 @@ enum WriteConfirmation {
     WRITE_PENDING = 2;
 }
 
+// Internal, like WritePointsRequest: reads of a point's value and priority levels for the control
+// gateway's read path. Not exposed in GraphQL.
 message ReadPointsRequest {
+    option (graphql_ignore_message) = true;
     string connector_id = 1;
     repeated ComponentRef point_refs = 2;
 }
 
 message ReadPointsResponse {
+    option (graphql_ignore_message) = true;
     // One item per point_ref, in request order.
     repeated PointReadResponseItem items = 1;
 }
