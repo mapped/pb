@@ -50,6 +50,10 @@ service NiagaraService {
     rpc SearchChildComponents(SearchChildComponentsRequest) returns (SearchChildComponentsResponse);
     // Update the observability settings for the station, such as log level and flush parameters.
     rpc UpdateObservabilitySettings(UpdateObservabilitySettingsRequest) returns (UpdateObservabilitySettingsResponse);
+    // Set or release a priority level on writable points, and report the state read back after the write.
+    rpc WritePoints(WritePointsRequest) returns (WritePointsResponse);
+    // Read the current value, status and priority levels of points.
+    rpc ReadPoints(ReadPointsRequest) returns (ReadPointsResponse);
 }
 
 // Envelope for tunneling component RPCs over NATS JetStream.
@@ -76,6 +80,8 @@ message RequestEnvelope {
         ResetRequest reset = 27;
         SearchChildComponentsRequest search_child_components = 28;
         UpdateObservabilitySettingsRequest update_observability_settings = 29;
+        WritePointsRequest write_points = 30;
+        ReadPointsRequest read_points = 31;
     }
 }
 
@@ -102,6 +108,8 @@ message ResponseEnvelope {
         ResetResponse reset = 27;
         SearchChildComponentsResponse search_child_components = 28;
         UpdateObservabilitySettingsResponse update_observability_settings = 29;
+        WritePointsResponse write_points = 30;
+        ReadPointsResponse read_points = 31;
     }
 }
 
@@ -218,6 +226,22 @@ message PingRequest {
 }
 
 message PingResponse {
+    // The station's command and control settings, so a connector can show them. Absent from
+    // station modules that predate them: treat that as unknown.
+    ControlSettings control = 1;
+}
+
+// Whether the station accepts commands (WritePoints), and which priority levels they may write.
+// Set by the station's administrator in Workbench on the Mapped Connect Service and enforced by the
+// station; read-only to the cloud.
+message ControlSettings {
+    // Command and control on or off. While off, every WritePoints write is refused with
+    // NOT_AUTHORIZED and details reason "control_disabled".
+    bool enabled = 1;
+    // The range of Niagara levels a write may set or release (default 8 to 16). A write outside it
+    // is refused with NOT_AUTHORIZED and details reason "level_not_allowed".
+    uint32 min_write_level = 2;
+    uint32 max_write_level = 3;
 }
 
 message SearchChildComponentsRequest {
@@ -246,6 +270,103 @@ message UpdateObservabilitySettingsRequest {
 
 message UpdateObservabilitySettingsResponse {
     ObservabilitySettings settings = 1;
+}
+
+// Set or release one priority level on each of several writable points. Each write is handled on its
+// own: one failing does not stop the others, and the response has one item per write, in order.
+message WritePointsRequest {
+    string connector_id = 1;
+    repeated PointWrite writes = 2;
+}
+
+message PointWrite {
+    // A writable point (a Niagara control point with priority inputs in1..in16).
+    ComponentRef point_ref = 1;
+
+    // Niagara priority level, 1 (highest) to 16 (lowest); 0 is invalid. On a BACnet proxy point,
+    // level N reaches the device as BACnet priority N, so level 1 is manual life safety. The station
+    // refuses levels outside the range it allows (NOT_AUTHORIZED).
+    uint32 level = 2;
+
+    // The value to set at the level, matching the point's PointValueKind: bool_value (BOOLEAN),
+    // float64_value (NUMERIC; other numeric types are accepted), int32_value or enum_value with the
+    // ordinal (ENUM), string_value (STRING). null_value releases the level (Niagara "auto").
+    mapped.cloud.types.TypedValue value = 3;
+}
+
+message WritePointsResponse {
+    // One item per PointWrite, in request order.
+    repeated PointWriteResponseItem items = 1;
+}
+
+message PointWriteResponseItem {
+    oneof result {
+        PointWriteResult written = 1;
+        RpcError error = 2;
+    }
+}
+
+message PointWriteResult {
+    WriteConfirmation confirmation = 1;
+
+    // The point read back after the write (or at the deadline, if still pending). If its value
+    // differs from the value written, another writer holds a higher priority, in Niagara or, for a
+    // proxy point, on the device itself.
+    PointValue point = 2;
+}
+
+enum WriteConfirmation {
+    WRITE_CONFIRMATION_UNSPECIFIED = 0;
+    // A local point, or a proxy point whose driver reported the write to the device as done.
+    WRITE_CONFIRMED = 1;
+    // A proxy point whose write the device had not acknowledged by the request deadline. The level is
+    // set in the station and the driver keeps retrying. A failed write is an RpcError, not this.
+    WRITE_PENDING = 2;
+}
+
+message ReadPointsRequest {
+    string connector_id = 1;
+    repeated ComponentRef point_refs = 2;
+}
+
+message ReadPointsResponse {
+    // One item per point_ref, in request order.
+    repeated PointReadResponseItem items = 1;
+}
+
+message PointReadResponseItem {
+    oneof result {
+        PointValue point = 1;
+        RpcError error = 2;
+    }
+}
+
+message PointValue {
+    ComponentRef point_ref = 1;
+    PointValueKind value_kind = 2;
+
+    // The point's current value (its "out" slot) and status. For a proxy point this is the value read
+    // from the device.
+    mapped.cloud.types.TypedValue value = 3;
+    PointStatus status = 4;
+
+    // Whether the point has priority inputs that WritePoints can set.
+    bool writable = 5;
+
+    // Writable points only: the Niagara level in control (1 to 16), or 0 when no level is set and
+    // the fallback applies.
+    uint32 active_level = 6;
+
+    // Writable points only: the levels that currently hold a value, highest priority first.
+    repeated PriorityLevelValue levels = 7;
+
+    // Writable points only: the fallback value, used when no level is set (null_value if none).
+    mapped.cloud.types.TypedValue fallback = 8;
+}
+
+message PriorityLevelValue {
+    uint32 level = 1;
+    mapped.cloud.types.TypedValue value = 2;
 }
 
 message ObservabilitySettings {
