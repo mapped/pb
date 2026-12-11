@@ -229,6 +229,9 @@ message PingResponse {
     // The station's command and control settings, so a connector can show them. Absent from
     // station modules that predate them: treat that as unknown.
     ControlSettings control = 1;
+    // What the station runs. Absent from station modules that predate it: treat that as a module
+    // older than the first release that reports it.
+    VersionDetails versions = 2;
 }
 
 // Whether the station accepts commands (WritePoints), and which priority levels they may write.
@@ -242,6 +245,21 @@ message ControlSettings {
     // is refused with NOT_AUTHORIZED and details reason "level_not_allowed".
     uint32 min_write_level = 2;
     uint32 max_write_level = 3;
+}
+
+// The software versions the station runs, for showing which module a station has, prompting an
+// upgrade, and matching the station against known vulnerabilities. Read-only, read when the station
+// answers a Ping.
+message VersionDetails {
+    // The Mapped Connect module's version (its Niagara vendorVersion), e.g. "1.14.2". A release
+    // build carries the release version; a local development build reports "1.0".
+    string module_version = 1;
+    // The Niagara version the station runs, e.g. "4.15.1.16". Empty if the station could not
+    // report it.
+    string niagara_version = 2;
+    // The Java runtime the station runs on, e.g. "1.8.0_462". Empty if the station could not
+    // report it.
+    string java_version = 3;
 }
 
 message SearchChildComponentsRequest {
